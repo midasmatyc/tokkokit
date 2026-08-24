@@ -9,6 +9,7 @@ export default {
         '**/*.jpeg',
         '**/*.exe',
         '**/*.tmp',
+        '**/*.crdownload',
         '**/.git/**',
       ],
     },

@@ -6,6 +6,7 @@
 import { Storage } from '../storage.js';
 import { OrdersModule } from './orders.js';
 import { LicenseManager } from '../license.js';
+import html2canvas from 'html2canvas';
 
 export const InvoiceModule = {
   getInvoices() {
@@ -315,16 +316,35 @@ export const InvoiceModule = {
     }
 
     try {
-      if (window.html2canvas) {
-        const canvas = await window.html2canvas(targetElement, { scale: 2 });
-        const dataUrl = canvas.toDataURL('image/png');
-        const link = document.createElement('a');
-        link.download = `Nota_${invoiceData.invoiceNumber}.png`;
-        link.href = dataUrl;
-        link.click();
-        return { success: true, message: 'Gambar nota berhasil diunduh!' };
+      const canvas = await html2canvas(targetElement, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: -window.scrollY,
+      });
+
+      // Download via blob URL to avoid page navigation
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+      if (!blob) {
+        return { success: false, message: 'Gagal membuat gambar dari nota.' };
       }
-      return { success: false, message: 'Modul html2canvas tidak dimuat.' };
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `Nota_${invoiceData.invoiceNumber}.jpg`;
+      link.href = blobUrl;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+
+      setTimeout(() => {
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      }, 100);
+
+      return { success: true, message: 'Gambar nota berhasil diunduh!' };
     } catch (e) {
       return { success: false, message: 'Gagal mengexport gambar: ' + e.message };
     }
