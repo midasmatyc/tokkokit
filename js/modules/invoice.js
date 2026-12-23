@@ -53,6 +53,7 @@ export const InvoiceModule = {
       customerAddress: '',
       paymentMethod: 'Transfer',
       note: '',
+      showQris: true,
       items: [
         { name: '', qty: 1, price: 0 }
       ],
@@ -197,6 +198,8 @@ export const InvoiceModule = {
       text += `${shop.thankYouMessage}\n`;
     }
 
+    text += `\n_Made by TokkoKit_\n`;
+
     return text;
   },
 
@@ -206,9 +209,15 @@ export const InvoiceModule = {
   generateReceiptHTML(invoiceData) {
     const shop = Storage.get('shopProfile') || {};
     const totals = this.calculateInvoiceTotals(invoiceData);
-    // Logo stored in a dedicated key to avoid JSON quota issues with base64
+    // Logo & QRIS stored in dedicated keys to avoid JSON quota issues with base64
     const logoBase64 = localStorage.getItem('tokkokit_shopLogo') || null;
     const logoSize = parseInt(localStorage.getItem('tokkokit_shopLogoSize')) || 48;
+    const qrisBase64 = localStorage.getItem('tokkokit_shopQris') || null;
+    const qrisSize = parseInt(localStorage.getItem('tokkokit_shopQrisSize')) || 160;
+    const rawQrisLabel = localStorage.getItem('tokkokit_shopQrisLabel');
+    const qrisLabel = (rawQrisLabel === null ? 'Scan QRIS untuk Pembayaran' : rawQrisLabel).trim();
+    const safeQrisLabel = qrisLabel.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const showQris = invoiceData.showQris !== false && !!qrisBase64;
 
     const dateStr = new Date(invoiceData.date || Date.now()).toLocaleDateString('id-ID', {
       day: 'numeric',
@@ -306,6 +315,19 @@ export const InvoiceModule = {
         <div class="mt-4 pt-3 border-t border-dashed border-gray-400 text-center text-xs text-gray-600 italic">
           ${shop.thankYouMessage || 'Terima kasih telah berbelanja!'}
         </div>
+
+        ${showQris ? `
+          <div class="receipt-qris-section mt-4 pt-3 border-t border-dashed border-gray-400 text-center">
+            ${safeQrisLabel ? `<div class="receipt-qris-label text-[11px] font-bold text-gray-800 uppercase tracking-wide mb-2">${safeQrisLabel}</div>` : ''}
+            <div class="inline-block bg-white p-1.5 border border-gray-200 rounded-lg">
+              <img src="${qrisBase64}" alt="QRIS" class="receipt-qris-img block mx-auto" style="width:${qrisSize}px;max-width:100%;height:auto;" />
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="mt-4 pt-2 border-t border-gray-200 text-center text-[10px] text-gray-400 tracking-wide">
+          Made by <span class="font-semibold text-gray-500">TokkoKit</span>
+        </div>
       </div>
     `;
   },
@@ -316,6 +338,23 @@ export const InvoiceModule = {
     }
 
     try {
+      // Ensure all images inside the receipt (logo & QRIS) are fully decoded
+      const liveImgs = Array.from(targetElement.querySelectorAll('img'));
+      await Promise.all(liveImgs.map(img => {
+        if (img.complete && img.naturalWidth > 0) {
+          return img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+        }
+        return new Promise(resolve => {
+          img.onload = resolve;
+          img.onerror = resolve;
+        });
+      }));
+
+      // Snapshot live rendered positions relative to targetElement before html2canvas runs
+      const rootRect = targetElement.getBoundingClientRect();
+      const qrisImg = targetElement.querySelector('img.receipt-qris-img');
+      const qrisRect = qrisImg ? qrisImg.getBoundingClientRect() : null;
+
       const canvas = await html2canvas(targetElement, {
         scale: 2,
         useCORS: true,
@@ -324,6 +363,27 @@ export const InvoiceModule = {
         scrollX: 0,
         scrollY: -window.scrollY,
       });
+
+      // Composite QRIS directly onto the output canvas at exact coordinates
+      // (guarantees crisp QRIS rendering even when html2canvas skips large base64 images)
+      if (qrisImg && qrisRect && qrisImg.naturalWidth > 0 && rootRect.width > 0 && rootRect.height > 0) {
+        const outCtx = canvas.getContext('2d');
+        if (outCtx) {
+          const scaleX = canvas.width / rootRect.width;
+          const scaleY = canvas.height / rootRect.height;
+          const dx = (qrisRect.left - rootRect.left) * scaleX;
+          const dy = (qrisRect.top - rootRect.top) * scaleY;
+          const dw = qrisRect.width * scaleX;
+          const dh = qrisRect.height * scaleY;
+          outCtx.save();
+          // Reset any scale/translate transform left on the context by html2canvas
+          outCtx.setTransform(1, 0, 0, 1, 0, 0);
+          outCtx.imageSmoothingEnabled = true;
+          outCtx.imageSmoothingQuality = 'high';
+          outCtx.drawImage(qrisImg, dx, dy, dw, dh);
+          outCtx.restore();
+        }
+      }
 
       // Download via blob URL to avoid page navigation
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));

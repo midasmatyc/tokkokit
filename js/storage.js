@@ -113,6 +113,11 @@ export const Storage = {
       version: '1.0',
       exportedAt: new Date().toISOString(),
       shopProfile: this.get('shopProfile'),
+      shopLogo: localStorage.getItem('tokkokit_shopLogo') || null,
+      shopLogoSize: localStorage.getItem('tokkokit_shopLogoSize') || null,
+      shopQris: localStorage.getItem('tokkokit_shopQris') || null,
+      shopQrisSize: localStorage.getItem('tokkokit_shopQrisSize') || null,
+      shopQrisLabel: localStorage.getItem('tokkokit_shopQrisLabel'),
       invoices: this.get('invoices'),
       templates: this.get('templates'),
       orders: this.get('orders'),
@@ -127,6 +132,19 @@ export const Storage = {
       if (!data || typeof data !== 'object') throw new Error('Invalid JSON format');
 
       if (data.shopProfile) this.set('shopProfile', data.shopProfile);
+      if (data.shopLogo !== undefined) {
+        if (data.shopLogo) localStorage.setItem('tokkokit_shopLogo', data.shopLogo);
+        else localStorage.removeItem('tokkokit_shopLogo');
+      }
+      if (data.shopLogoSize) localStorage.setItem('tokkokit_shopLogoSize', data.shopLogoSize);
+      if (data.shopQris !== undefined) {
+        if (data.shopQris) localStorage.setItem('tokkokit_shopQris', data.shopQris);
+        else localStorage.removeItem('tokkokit_shopQris');
+      }
+      if (data.shopQrisSize) localStorage.setItem('tokkokit_shopQrisSize', data.shopQrisSize);
+      if (data.shopQrisLabel !== undefined && data.shopQrisLabel !== null) {
+        localStorage.setItem('tokkokit_shopQrisLabel', data.shopQrisLabel);
+      }
       if (data.invoices) this.set('invoices', data.invoices);
       if (data.templates) this.set('templates', data.templates);
       if (data.orders) this.set('orders', data.orders);

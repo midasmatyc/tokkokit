@@ -77,6 +77,19 @@
     margin: 6px 0;
   }
 
+  .receipt-qris-section {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    text-align: center;
+  }
+
+  .receipt-qris-img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block;
+    margin: 0 auto;
+  }
+
   @page {
     margin: 0;
   }

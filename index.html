@@ -161,14 +161,14 @@
 
 
     <!-- MAIN CONTENT AREA -->
-    <main class="flex-1 p-4 sm:p-6 md:p-8 pb-24 md:pb-8 overflow-y-auto">
+    <main class="flex-1 px-4 pt-4 pb-28 sm:px-6 sm:pt-6 sm:pb-28 md:p-8 overflow-y-auto">
 
       <!-- MODULE 1: NOTA (INVOICE GENERATOR) -->
       <section id="view-invoice" class="app-view space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
           <div>
-            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <span>🧾</span>
+            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+              <img src="logo-tokko.png" alt="TokkoKit Logo" class="w-8 h-8 rounded-full object-contain shadow-sm shrink-0" />
               <span>Buat Nota Whatsapp</span>
             </h2>
             <p class="text-xs text-slate-500">Isi rincian transaksi & salin teks nota siap kirim dalam detik.</p>
@@ -283,6 +283,21 @@
                 <label class="block text-[11px] text-slate-500 mb-1">Catatan Tambahan (Opsional)</label>
                 <textarea id="inv-note" rows="2" placeholder="Catatan khusus untuk pembeli..." class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-indigo-600 focus:bg-white resize-none"></textarea>
               </div>
+
+              <!-- QRIS Barcode Quick Toggle & Upload -->
+              <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input type="checkbox" id="inv-show-qris" checked class="w-4 h-4 rounded accent-indigo-600" />
+                  <span class="text-xs font-semibold text-slate-700">Tampilkan Barcode QRIS di bawah nota</span>
+                </label>
+                <div class="flex items-center gap-2">
+                  <span id="inv-qris-status-badge" class="hidden text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">QRIS Aktif</span>
+                  <label class="cursor-pointer px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors">
+                    <span id="inv-qris-upload-btn-text">+ Upload QRIS</span>
+                    <input type="file" id="inv-qris-upload" accept="image/*" class="hidden" />
+                  </label>
+                </div>
+              </div>
             </div>
 
             <!-- Summary Box -->
@@ -332,11 +347,11 @@
               </button>
 
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" id="btn-print-receipt" class="w-full bg-white hover:bg-slate-50 text-slate-800 font-semibold py-2.5 px-3 rounded-xl text-xs border border-slate-300 shadow-sm flex items-center justify-center gap-1.5">
+                <button type="button" id="btn-print-receipt" class="w-full bg-teal-600 hover:bg-teal-500 active:bg-teal-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md shadow-teal-600/25 transition-all flex items-center justify-center gap-1.5">
                   <span>🖨️</span>
-                  <span>Cetak Struct</span>
+                  <span>Cetak Struk</span>
                 </button>
-                <button type="button" id="btn-export-image" class="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold py-2.5 px-3 rounded-xl text-xs border border-amber-300 shadow-sm flex items-center justify-center gap-1.5">
+                <button type="button" id="btn-export-image" class="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md shadow-emerald-600/25 transition-all flex items-center justify-center gap-1.5">
                   <span>🖼️</span>
                   <span>Export Gambar (Pro)</span>
                 </button>
@@ -564,6 +579,54 @@
           <p class="text-[10px] text-slate-500 mt-1">Satu rekening per baris.</p>
         </div>
 
+        <!-- QRIS Barcode Settings -->
+        <div class="p-3 bg-slate-50/70 border border-slate-200 rounded-xl space-y-3">
+          <label class="block font-semibold text-slate-700">Barcode QRIS Pembayaran (Tampil di Bawah Nota)</label>
+          <div class="flex items-center gap-3">
+            <div id="qris-preview-wrap" class="w-16 h-16 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center bg-white overflow-hidden shrink-0">
+              <span id="qris-preview-placeholder" class="text-2xl">📱</span>
+              <img id="qris-preview-img" src="" alt="QRIS" class="hidden w-full h-full object-contain p-1" />
+            </div>
+            <div class="flex-1 space-y-1.5">
+              <label class="flex items-center justify-center gap-2 cursor-pointer w-full bg-white hover:bg-indigo-50 text-indigo-700 font-semibold py-2 px-3 rounded-lg border border-indigo-300 text-xs transition-colors">
+                📁 Pilih Gambar QRIS
+                <input type="file" id="set-qris-upload" accept="image/*" class="hidden" />
+              </label>
+              <p class="text-[10px] text-slate-400 text-center">JPG / PNG / WebP · Maks 5MB (bisa di-crop)</p>
+              <div id="qris-action-btns" class="hidden grid grid-cols-2 gap-1.5">
+                <button type="button" id="btn-crop-qris" class="text-xs font-semibold py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors">✂️ Crop</button>
+                <button type="button" id="btn-remove-qris" class="text-xs font-semibold py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-500 hover:bg-rose-100 transition-colors">✕ Hapus</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="qris-size-row" class="hidden pt-2 border-t border-slate-200 space-y-2">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-semibold text-slate-600">Ukuran QRIS di Nota</label>
+                <span id="qris-size-label" class="font-mono text-indigo-600 font-bold text-[11px] bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">160px</span>
+              </div>
+              <input
+                type="range"
+                id="set-qris-size"
+                min="100"
+                max="240"
+                step="10"
+                value="160"
+                class="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-indigo-600 bg-slate-200"
+              />
+              <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                <span>Kecil (100px)</span>
+                <span>Besar (240px)</span>
+              </div>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Label QRIS (Opsional)</label>
+              <input type="text" id="set-qris-label" placeholder="Scan QRIS untuk Pembayaran" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-slate-800 focus:outline-none focus:border-indigo-600" />
+            </div>
+          </div>
+        </div>
+
         <div>
           <label class="block font-semibold text-slate-700 mb-1">Pesan Penutup Nota (Thank You Message)</label>
           <input type="text" id="set-thankyou" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-600" />
@@ -613,7 +676,7 @@
       <!-- Header -->
       <div class="flex justify-between items-start px-5 py-4 border-b border-slate-100">
         <div>
-          <h4 class="font-bold text-sm text-slate-900">✂️ Trim / Crop Logo</h4>
+          <h4 id="crop-modal-title" class="font-bold text-sm text-slate-900">✂️ Trim / Crop Logo</h4>
           <p class="text-[11px] text-slate-500 mt-0.5">Geser sudut &amp; tepi kotak untuk memilih area · Geser dalam kotak untuk memindahkan</p>
         </div>
         <button id="btn-cancel-crop" class="text-slate-400 hover:text-slate-700 font-bold text-xl leading-none ml-3">✕</button>

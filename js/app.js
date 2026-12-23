@@ -172,6 +172,30 @@ class AppController {
           localStorage.setItem('tokkokit_shopLogoSize', logoSizeEl.value);
         }
 
+        // Save QRIS to dedicated key (separate from shopProfile to avoid JSON quota issues)
+        if (this._stagedQrisBase64 !== undefined) {
+          if (this._stagedQrisBase64) {
+            try {
+              localStorage.setItem('tokkokit_shopQris', this._stagedQrisBase64);
+            } catch (err) {
+              this.showToast('Gambar QRIS terlalu besar, coba crop lebih rapat atau gambar lebih kecil', true);
+            }
+          } else {
+            localStorage.removeItem('tokkokit_shopQris');
+          }
+          this._stagedQrisBase64 = undefined;
+        }
+
+        // Save QRIS size & label
+        const qrisSizeEl = document.getElementById('set-qris-size');
+        if (qrisSizeEl) {
+          localStorage.setItem('tokkokit_shopQrisSize', qrisSizeEl.value);
+        }
+        const qrisLabelEl = document.getElementById('set-qris-label');
+        if (qrisLabelEl) {
+          localStorage.setItem('tokkokit_shopQrisLabel', qrisLabelEl.value);
+        }
+
         // Bank Accounts
         const bankText = document.getElementById('set-banks').value;
         const bankLines = bankText.split('\n').filter(l => l.trim());
@@ -254,6 +278,57 @@ class AppController {
       });
     }
 
+    // QRIS Uploader (Settings) — opens crop modal
+    const qrisInput = document.getElementById('set-qris-upload');
+    if (qrisInput) {
+      qrisInput.addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+          this.showToast('Ukuran file QRIS terlalu besar (maks 5MB)', true);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = evt => {
+          this._rawQrisUploadBase64 = evt.target.result;
+          this.openCropModal(evt.target.result, 'qris', false);
+        };
+        reader.readAsDataURL(file);
+        qrisInput.value = '';
+      });
+    }
+
+    // Crop QRIS button — re-open cropper on existing QRIS
+    const cropQrisBtn = document.getElementById('btn-crop-qris');
+    if (cropQrisBtn) {
+      cropQrisBtn.addEventListener('click', () => {
+        const base = this._rawQrisUploadBase64 || localStorage.getItem('tokkokit_shopQris');
+        if (base) this.openCropModal(base, 'qris', false);
+      });
+    }
+
+    // Remove QRIS button
+    const removeQrisBtn = document.getElementById('btn-remove-qris');
+    if (removeQrisBtn) {
+      removeQrisBtn.addEventListener('click', () => {
+        this._stagedQrisBase64 = null;
+        this._rawQrisUploadBase64 = null;
+        this._updateQrisPreview(null);
+        this._liveUpdateInvoiceQris(null);
+      });
+    }
+
+    // QRIS size slider — live update
+    const qrisSizeSlider = document.getElementById('set-qris-size');
+    const qrisSizeLabel = document.getElementById('qris-size-label');
+    if (qrisSizeSlider) {
+      qrisSizeSlider.addEventListener('input', () => {
+        const px = parseInt(qrisSizeSlider.value);
+        if (qrisSizeLabel) qrisSizeLabel.textContent = `${px}px`;
+        this._liveUpdateQrisSize(px);
+      });
+    }
+
     // Export Backup
     const exportBtn = document.getElementById('btn-export-backup');
     if (exportBtn) {
@@ -333,6 +408,24 @@ class AppController {
     const sizeLabel = document.getElementById('logo-size-label');
     if (sizeSlider) sizeSlider.value = savedSize;
     if (sizeLabel) sizeLabel.textContent = `${savedSize}px`;
+
+    // Restore QRIS preview from dedicated storage key
+    this._stagedQrisBase64 = undefined;
+    const savedQris = localStorage.getItem('tokkokit_shopQris') || null;
+    this._updateQrisPreview(savedQris);
+
+    // Restore QRIS size slider & label
+    const savedQrisSize = parseInt(localStorage.getItem('tokkokit_shopQrisSize')) || 160;
+    const qrisSizeSlider = document.getElementById('set-qris-size');
+    const qrisSizeLabel = document.getElementById('qris-size-label');
+    if (qrisSizeSlider) qrisSizeSlider.value = savedQrisSize;
+    if (qrisSizeLabel) qrisSizeLabel.textContent = `${savedQrisSize}px`;
+
+    const savedQrisLabel = localStorage.getItem('tokkokit_shopQrisLabel');
+    const qrisLabelInput = document.getElementById('set-qris-label');
+    if (qrisLabelInput) {
+      qrisLabelInput.value = savedQrisLabel === null ? 'Scan QRIS untuk Pembayaran' : savedQrisLabel;
+    }
   }
 
   _updateLogoPreview(base64) {
@@ -394,16 +487,90 @@ class AppController {
     if (logoImg) logoImg.style.height = `${px}px`;
   }
 
+  _updateQrisPreview(base64) {
+    const img = document.getElementById('qris-preview-img');
+    const placeholder = document.getElementById('qris-preview-placeholder');
+    const actionBtns = document.getElementById('qris-action-btns');
+    const sizeRow = document.getElementById('qris-size-row');
+    if (!img || !placeholder) return;
+
+    if (base64) {
+      img.src = base64;
+      img.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+      if (actionBtns) actionBtns.classList.remove('hidden');
+      if (sizeRow) sizeRow.classList.remove('hidden');
+    } else {
+      img.src = '';
+      img.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+      if (actionBtns) actionBtns.classList.add('hidden');
+      if (sizeRow) sizeRow.classList.add('hidden');
+    }
+  }
+
+  _liveUpdateInvoiceQris(base64) {
+    const previewContent = document.getElementById('receipt-preview-content');
+    if (!previewContent) return;
+
+    let qrisSection = previewContent.querySelector('.receipt-qris-section');
+    const px = parseInt(document.getElementById('set-qris-size')?.value || localStorage.getItem('tokkokit_shopQrisSize')) || 160;
+    const labelText = (document.getElementById('set-qris-label')?.value ?? localStorage.getItem('tokkokit_shopQrisLabel') ?? 'Scan QRIS untuk Pembayaran').trim();
+
+    if (base64 && this.currentInvoiceState?.showQris !== false) {
+      if (!qrisSection) {
+        qrisSection = document.createElement('div');
+        qrisSection.className = 'receipt-qris-section mt-4 pt-3 border-t border-dashed border-gray-400 text-center';
+        previewContent.appendChild(qrisSection);
+      }
+      const safeLabel = labelText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      qrisSection.innerHTML = `
+        ${safeLabel ? `<div class="receipt-qris-label text-[11px] font-bold text-gray-800 uppercase tracking-wide mb-2">${safeLabel}</div>` : ''}
+        <div class="inline-block bg-white p-1.5 border border-gray-200 rounded-lg">
+          <img src="${base64}" alt="QRIS" class="receipt-qris-img mx-auto object-contain" style="width:${px}px;max-width:100%;height:auto;" />
+        </div>
+      `;
+    } else if (qrisSection) {
+      qrisSection.remove();
+    }
+  }
+
+  _liveUpdateQrisSize(px) {
+    const previewContent = document.getElementById('receipt-preview-content');
+    if (!previewContent) return;
+    const qrisImg = previewContent.querySelector('img.receipt-qris-img');
+    if (qrisImg) qrisImg.style.width = `${px}px`;
+  }
+
+  updateQrisInvoiceStatusUI() {
+    const hasQris = !!localStorage.getItem('tokkokit_shopQris');
+    const badge = document.getElementById('inv-qris-status-badge');
+    const btnText = document.getElementById('inv-qris-upload-btn-text');
+    if (badge) {
+      badge.classList.toggle('hidden', !hasQris);
+    }
+    if (btnText) {
+      btnText.textContent = hasQris ? 'Ganti QRIS' : '+ Upload QRIS';
+    }
+  }
+
   // ─── LOGO CROP ENGINE ─────────────────────────────────────────────────────
 
   /**
    * Opens the crop modal and draws the image on canvas ready for interaction.
    * @param {string} imageBase64 - data URL of the image to crop
    */
-  openCropModal(imageBase64) {
+  openCropModal(imageBase64, target = 'logo', autoSave = false) {
     const modal = document.getElementById('logo-crop-modal');
     const canvas = document.getElementById('crop-canvas');
     if (!modal || !canvas) return;
+
+    this._cropTarget = target;
+    this._cropAutoSave = autoSave;
+    const titleEl = document.getElementById('crop-modal-title');
+    if (titleEl) {
+      titleEl.textContent = target === 'qris' ? '✂️ Trim / Crop Barcode QRIS' : '✂️ Trim / Crop Logo';
+    }
 
     const img = new Image();
     img.onload = () => {
@@ -621,8 +788,9 @@ class AppController {
     // Convert canvas coords → original image coords
     const sx = x / s, sy = y / s, sw = w / s, sh = h / s;
 
-    // Output at 2× resolution for sharpness
-    const dpr = Math.min(2, 400 / Math.max(sw, sh, 1));
+    // Output at 2× resolution for sharpness (600px max for QRIS scannability, 400px for logo)
+    const maxDim = this._cropTarget === 'qris' ? 600 : 400;
+    const dpr = Math.min(2, maxDim / Math.max(sw, sh, 1));
     const out = document.createElement('canvas');
     out.width  = Math.round(sw * dpr);
     out.height = Math.round(sh * dpr);
@@ -631,7 +799,36 @@ class AppController {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this._cropImg, sx, sy, sw, sh, 0, 0, out.width, out.height);
 
-    const croppedBase64 = out.toDataURL('image/png');
+    let croppedBase64 = out.toDataURL('image/png');
+    if (this._cropTarget === 'qris' && croppedBase64.length > 600000) {
+      croppedBase64 = out.toDataURL('image/jpeg', 0.92);
+    }
+
+    if (this._cropTarget === 'qris') {
+      if (this._cropAutoSave) {
+        try {
+          localStorage.setItem('tokkokit_shopQris', croppedBase64);
+          this.currentInvoiceState.showQris = true;
+          const showQrisCheckbox = document.getElementById('inv-show-qris');
+          if (showQrisCheckbox) showQrisCheckbox.checked = true;
+          this.updateQrisInvoiceStatusUI();
+          this.updateInvoicePreview();
+          this._closeCropModal();
+          this.showToast('Barcode QRIS berhasil ditambahkan ke nota!');
+        } catch (err) {
+          this._closeCropModal();
+          this.showToast('Gambar QRIS terlalu besar, coba crop lebih rapat', true);
+        }
+      } else {
+        this._stagedQrisBase64 = croppedBase64;
+        this._updateQrisPreview(croppedBase64);
+        this._liveUpdateInvoiceQris(croppedBase64);
+        this._closeCropModal();
+        this.showToast('Barcode QRIS berhasil di-crop!');
+      }
+      return;
+    }
+
     this._stagedLogoBase64 = croppedBase64;
     this._updateLogoPreview(croppedBase64);
     this._liveUpdateInvoiceLogo(croppedBase64);
@@ -735,6 +932,35 @@ class AppController {
     bindInput('inv-tax-percent', 'taxPercent');
     bindInput('inv-shipping-fee', 'shipping');
     bindInput('inv-note', 'note');
+
+    // QRIS quick toggle on invoice form
+    const showQrisCheckbox = document.getElementById('inv-show-qris');
+    if (showQrisCheckbox) {
+      showQrisCheckbox.addEventListener('change', e => {
+        this.currentInvoiceState.showQris = e.target.checked;
+        this.updateInvoicePreview();
+      });
+    }
+
+    // QRIS quick upload directly from invoice form
+    const invQrisUpload = document.getElementById('inv-qris-upload');
+    if (invQrisUpload) {
+      invQrisUpload.addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+          this.showToast('Ukuran file QRIS terlalu besar (maks 5MB)', true);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = evt => {
+          this._rawQrisUploadBase64 = evt.target.result;
+          this.openCropModal(evt.target.result, 'qris', true);
+        };
+        reader.readAsDataURL(file);
+        invQrisUpload.value = '';
+      });
+    }
 
     // Discount amount input
     const discountInput = document.getElementById('inv-discount');
@@ -867,6 +1093,9 @@ class AppController {
     // Restore discount type toggle
     if (this._setDiscountType) this._setDiscountType(s.discountType || 'rp');
     document.getElementById('inv-note').value = s.note || '';
+    const showQrisEl = document.getElementById('inv-show-qris');
+    if (showQrisEl) showQrisEl.checked = s.showQris !== false;
+    this.updateQrisInvoiceStatusUI();
 
     this.renderItemRows();
   }
