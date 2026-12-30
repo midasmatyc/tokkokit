@@ -164,8 +164,11 @@ export const InvoiceModule = {
 
     (invoiceData.items || []).forEach(item => {
       if (!item.name) return;
-      const itemTotal = (item.qty || 1) * (item.price || 0);
-      text += `\`${item.name} (${item.qty}x) = ${this.formatRupiah(itemTotal)}\`\n`;
+      const qty = Math.max(0, parseInt(item.qty) || 0);
+      const price = Math.max(0, parseFloat(item.price) || 0);
+      const itemTotal = qty * price;
+      text += `${item.name}\n`;
+      text += `\`${qty}x ${this.formatRupiah(price)} = ${this.formatRupiah(itemTotal)}\`\n`;
     });
 
     text += `------------------------------\n`;
@@ -260,11 +263,16 @@ export const InvoiceModule = {
           <div class="font-bold text-xs border-b border-gray-200 pb-1 mb-2">Daftar Barang</div>
           ${(invoiceData.items || []).map(item => {
             if (!item.name) return '';
-            const total = (item.qty || 1) * (item.price || 0);
+            const qty = Math.max(0, parseInt(item.qty) || 0);
+            const price = Math.max(0, parseFloat(item.price) || 0);
+            const total = qty * price;
             return `
-              <div class="flex justify-between text-xs py-1">
-                <span>${item.name} <span class="text-gray-500">x${item.qty}</span></span>
-                <span class="font-mono">${this.formatRupiah(total)}</span>
+              <div class="text-xs py-1.5 border-b border-dotted border-gray-100 last:border-b-0">
+                <div class="font-medium text-gray-900 leading-snug">${item.name}</div>
+                <div class="flex justify-between items-baseline mt-0.5">
+                  <span class="text-[11px] text-gray-500 font-mono">${qty} x ${this.formatRupiah(price)}</span>
+                  <span class="font-mono text-gray-900">${this.formatRupiah(total)}</span>
+                </div>
               </div>
             `;
           }).join('')}
