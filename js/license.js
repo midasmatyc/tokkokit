@@ -1,14 +1,12 @@
 /**
  * License Manager (license.js)
- * Controls activation flow, tier detection ("basic" / "pro"), and URL parameter key auto-validation.
+ * Controls activation flow, tier detection (Pro-only), and URL parameter key auto-validation.
  */
 
 import { Storage } from './storage.js';
 
 // Pre-configured offline demo keys for easy testing
 const DEMO_KEYS = {
-  'BASIC-DEMO': 'basic',
-  'BASIC-DEMO-1234': 'basic',
   'PRO-DEMO': 'pro',
   'PRO-DEMO-1234': 'pro',
   'TOKKO-PRO-2026': 'pro'
@@ -21,12 +19,13 @@ export const LicenseManager = {
 
   getTier() {
     const settings = this.getSettings();
-    return settings.tier || 'unactivated';
+    const tier = settings.tier || 'unactivated';
+    // Legacy "basic" activations are upgraded: Pro is the only plan now
+    return tier === 'basic' ? 'pro' : tier;
   },
 
   isActivated() {
-    const tier = this.getTier();
-    return tier === 'basic' || tier === 'pro';
+    return this.getTier() === 'pro';
   },
 
   isPro() {
@@ -55,24 +54,15 @@ export const LicenseManager = {
       };
     }
 
-    // Default heuristic for pattern matching: BASIC-xxxx or PRO-xxxx
-    if (cleanKey.startsWith('BASIC')) {
-      this._saveActivation(cleanKey, 'basic');
-      return { success: true, tier: 'basic', message: 'Lisensi Basic berhasil diaktifkan!' };
-    } else if (cleanKey.startsWith('PRO')) {
+    // Any well-formed key (8+ chars) activates the (only) Pro plan in offline mode
+    if (cleanKey.startsWith('PRO') || cleanKey.length >= 8) {
       this._saveActivation(cleanKey, 'pro');
       return { success: true, tier: 'pro', message: 'Lisensi Pro berhasil diaktifkan!' };
     }
 
-    // If key format matches standard 8+ char code, default to basic tier in offline mode
-    if (cleanKey.length >= 8) {
-      this._saveActivation(cleanKey, 'basic');
-      return { success: true, tier: 'basic', message: 'Lisensi berhasil diaktifkan (Basic Tier)!' };
-    }
-
     return {
       success: false,
-      message: 'Kode lisensi tidak valid. Coba gunakan BASIC-DEMO atau PRO-DEMO.'
+      message: 'Kode lisensi tidak valid. Coba gunakan PRO-DEMO.'
     };
   },
 

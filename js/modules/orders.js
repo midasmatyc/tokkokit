@@ -1,6 +1,6 @@
 /**
  * Module 3 — Orders (Local CRM & Status Tracker)
- * Tracks order pipeline, status history, linked invoices, and Basic tier soft cap (20 orders).
+ * Tracks order pipeline, status history, and linked invoices.
  */
 
 import { Storage } from '../storage.js';
@@ -30,18 +30,12 @@ export const OrdersModule = {
     // Sort newest first
     orders.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-    // Basic tier soft cap check (PRD §8: last 20 orders visible)
-    const isPro = LicenseManager.isPro();
-    const totalCount = orders.length;
-    const isCapped = !isPro && totalCount > 20;
-
-    const visibleOrders = isCapped ? orders.slice(0, 20) : orders;
-
+    // Pro is the only plan: no order cap
     return {
-      orders: visibleOrders,
-      totalCount: totalCount,
-      isCapped: isCapped,
-      cappedCount: totalCount - 20
+      orders: orders,
+      totalCount: orders.length,
+      isCapped: false,
+      cappedCount: 0
     };
   },
 

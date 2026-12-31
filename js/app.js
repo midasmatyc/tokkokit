@@ -395,7 +395,7 @@ class AppController {
     document.getElementById('set-banks').value = banks.map(b => `${b.bank} | ${b.holder} | ${b.number}`).join('\n');
 
     document.getElementById('set-license-key').textContent = settings.licenseKey || 'N/A';
-    document.getElementById('set-tier-name').textContent = (settings.tier || 'unactivated').toUpperCase();
+    document.getElementById('set-tier-name').textContent = LicenseManager.getTier().toUpperCase();
 
     // Restore logo preview from dedicated logo storage key
     this._stagedLogoBase64 = undefined; // clear any pending staged value
